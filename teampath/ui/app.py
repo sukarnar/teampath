@@ -226,13 +226,8 @@ def shell(S: AppState, body: ft.Control, route: str, unread: int) -> ft.Control:
 def user_shell(S: AppState, body: ft.Control) -> ft.Control:
     """Frame for signed-in pages outside an organization (org picker, security, platform)."""
     actions = [ft.TextButton("Back to app", icon=ft.Icons.ARROW_BACK, on_click=lambda e: S.go("/"))] if S.ctx else []
-
-    @action
-    async def sign_out(e):
-        await S.sign_out()
-
     top = ft.Container(ft.Row([ft.Text(S.settings.app_name, weight=ft.FontWeight.W_700, size=18, expand=True), *actions,
-                               ft.TextButton("Sign out", icon=ft.Icons.LOGOUT, on_click=sign_out)]),
+                               account_menu(S)]),
                        padding=ft.Padding.symmetric(horizontal=16, vertical=8))
     return ft.Column([top, ft.Divider(height=1), ft.Column([body], scroll=ft.ScrollMode.AUTO, expand=True)],
                      expand=True, spacing=0)

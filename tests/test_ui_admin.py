@@ -8,7 +8,12 @@ from PIL import Image
 
 from teampath.services import orgs, paths, qa
 from teampath.worker.main import drain
+from teampath.db import system_session
+from teampath.models import Organization, User
+from teampath.security import hash_password
+from conftest import PASSWORD
 from test_ui_flows import no_mfa, run, sign_in
+from ui_client import UIClient
 
 
 def _png() -> bytes:
@@ -208,3 +213,30 @@ def _texts(control):
     from ui_client import _walk
 
     return [x for x in _walk([control]) if isinstance(x, ft.Text) and isinstance(x.value, str)]
+
+
+def test_new_platform_admin_can_approve_first_organization(world):
+    """An admin made with the CLI belongs to no organization, so the platform page must not depend on one."""
+    owner = world.org("First Agency")
+    with system_session("test: pending organization and a new platform admin") as db:
+        db.get(Organization, owner.org_id).status = "pending"
+        db.add(User(email="platform-admin@example.com", name="Pat Admin", password_hash=hash_password(PASSWORD),
+                    email_verified=True, is_platform_admin=True))
+
+    async def go():
+        c = UIClient()
+        await c.connect("/login")
+        try:
+            await c.fill("Email", "platform-admin@example.com")
+            await c.fill("Password", PASSWORD)
+            await c.click("Sign in")
+            await c.settle(quiet=0.6)
+            assert c.page.route == "/platform"
+            assert c.has_text("First Agency")
+            assert c.find(lambda x: getattr(x, "tooltip", None) == "Account"), "security must be reachable too"
+            await c.fire(c.find(lambda x: getattr(x, "data", None) == (owner.org_id, "active")))
+            assert c.has_text("Organization active.")
+        finally:
+            await c.close()
+
+    run(go())

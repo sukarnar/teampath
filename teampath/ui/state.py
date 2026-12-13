@@ -133,6 +133,8 @@ class AppState:
             pick = active[0]
         if pick:
             await self.open_org(pick.org_id)
+        elif self.user.is_platform_admin and not choices:
+            self.go("/platform")  # an admin created with the CLI has no organization to open
         else:
             self.go("/orgs")
 
