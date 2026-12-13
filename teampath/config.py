@@ -83,7 +83,8 @@ def get_settings() -> Settings:
     if s.auto_migrate is None:
         s.auto_migrate = not s.is_production
     if s.is_production:
-        weak = [k for k in ("secret_key", "flet_secret_key") if "dev-only" in getattr(s, k)]
+        weak = [k for k in ("secret_key", "flet_secret_key")
+                if any(p in getattr(s, k) for p in ("dev-only", "change-me"))]  # change-me: .env.example
         if weak or not s.encryption_key:
             raise RuntimeError(
                 f"Refusing to start in production with default secrets: {weak or ['encryption_key']}"
