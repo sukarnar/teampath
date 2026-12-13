@@ -6,7 +6,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-co
     && groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --home /app app
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# flet-web bundles Windows launchers for in-browser Python, which this app doesn't use;
+# the scanner flags the outdated Go runtime inside them.
+RUN pip install -r requirements.txt \
+    && find /usr/local/lib/python3.13/site-packages/flet_web -name "*.exe" -delete
 COPY --chown=app:app teampath ./teampath
 COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app alembic.ini ./
