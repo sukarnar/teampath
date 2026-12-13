@@ -38,7 +38,7 @@ services:
     cap_drop: [ALL]
     labels:
       - traefik.enable=true
-      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik-proxy}
       - traefik.http.routers.teampath.rule=Host(`${APP_DOMAIN:?set APP_DOMAIN in .env}`)
       - traefik.http.routers.teampath.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
       - traefik.http.routers.teampath.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
@@ -69,7 +69,7 @@ services:
     image: clamav/clamav:stable
     restart: unless-stopped
     profiles: ["av"]
-    networks: [internal]
+    networks: [internal, egress]  # needs the internet to download virus signatures
 
 volumes:
   pgdata:
@@ -78,6 +78,7 @@ volumes:
 networks:
   internal:
     internal: true
+  egress:
   web:
-    name: ${TRAEFIK_NETWORK:-traefik}
+    name: ${TRAEFIK_NETWORK:-traefik-proxy}
     external: true

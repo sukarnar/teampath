@@ -47,12 +47,28 @@ jobs:
           load: true
           tags: ${{ env.WORKER_IMAGE }}:${{ steps.meta.outputs.tag }}
       - name: Scan images (fail on critical vulnerabilities)
-        uses: aquasecurity/trivy-action@0.33.1
+        # Pinned by commit: this action's tags were hijacked in March 2026 (GHSA-69fq-xp46-6x23).
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: ${{ env.APP_IMAGE }}:${{ steps.meta.outputs.tag }}
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+      - name: Smoke test the production stack
+        env:
+          APP_TAG: ${{ steps.meta.outputs.tag }}
+          APP_DOMAIN: ci.example.com
+          SMTP_HOST: smtp.example.com
+          SMTP_USER: ci@example.com
+          SMTP_PASSWORD: unused
+        run: |
+          ./scripts/setup-env.sh
+          if ! docker compose up -d --wait --wait-timeout 180; then docker compose logs; exit 1; fi
+          docker compose exec -T app curl -fsS -o /dev/null http://localhost:8000/
+          ./scripts/backup.sh
+          ./scripts/restore.sh backups/db-*.gpg backups/files-*.gpg
+          docker compose up -d --wait --wait-timeout 180
+          docker compose down -v
       - name: Push
         run: |
           for img in "$APP_IMAGE" "$WORKER_IMAGE"; do
@@ -65,18 +81,27 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.2
+        uses: appleboy/ssh-action@2ead5e36573f08b82fbfce1504f1a4b05a647c6f # v1.2.2
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # valid only while this job runs
         with:
+          envs: GHCR_TOKEN
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             set -e
             cd ${{ secrets.VPS_APP_DIR }}
-            echo "${{ secrets.GHCR_READ_TOKEN }}" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
+            # Keep docker-compose.yml and scripts/ in step with the images.
+            if [ -d .git ]; then git pull --ff-only; fi
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
             sed -i "s/^APP_TAG=.*/APP_TAG=${{ needs.build.outputs.tag }}/" .env
             docker compose pull
-            docker compose up -d --remove-orphans
+            docker logout ghcr.io
+            docker compose up -d --wait --wait-timeout 180 --remove-orphans
             docker image prune -f

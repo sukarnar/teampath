@@ -82,18 +82,14 @@ python -m teampath.cli create-platform-admin you@example.com "Your Name"
 
 ## Deploy to your VPS (Traefik + GitHub Actions)
 
+**On Hostinger, follow [DEPLOY-HOSTINGER.md](DEPLOY-HOSTINGER.md)**, which has the exact commands. In outline:
+
 This follows the same pattern as your other Flet apps: GitHub → GHCR → VPS.
 
 1. **Push this folder to a new GitHub repository** (e.g. `sukarnar/teampath`).
-2. **On the VPS**, create a deploy directory with `docker-compose.yml`, `scripts/` and a `.env` based on `.env.example`:
-   ```bash
-   mkdir -p /opt/teampath && cd /opt/teampath
-   # copy docker-compose.yml, .env.example and scripts/ here
-   cp .env.example .env && chmod 600 .env && nano .env
-   ```
-   Fill in the domain, generate the secrets (commands are at the top of the file), and set SMTP — production refuses to start with default secrets. Match `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` and `TRAEFIK_CERTRESOLVER` to your existing Traefik setup. Point a DNS record for `APP_DOMAIN` at the server.
+2. **On the VPS**, clone the repository into `/opt/teampath` and run `./scripts/setup-env.sh`. It asks for the domain and SMTP account, generates every secret, and matches the Traefik settings to the container already running. Point a DNS record for `APP_DOMAIN` at the server.
 3. **Add repository secrets** in GitHub → Settings → Secrets and variables → Actions:
-   `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_APP_DIR` (`/opt/teampath`), and `GHCR_READ_TOKEN` (a token with `read:packages`).
+   `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, and `VPS_APP_DIR` (`/opt/teampath`).
    Optionally create a `production` environment with required reviewers so deploys wait for approval.
 4. **Push to `main`.** The workflow runs the tests (including the cross-tenant isolation tests), checks dependencies with `pip-audit`, builds both images, scans them with Trivy, pushes them to GHCR, and runs `docker compose up -d` on the server. Migrations run automatically when the app container starts.
 5. **First sign-in:** create the platform admin with the CLI command above, sign in, and turn on two-step verification.
